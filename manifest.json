@@ -1,0 +1,32 @@
+{
+  "manifest_version": 2,
+  "name": "VTOP Facility Assistant",
+  "version": "1.0.0",
+  "description": "Assistant for VTOP Physical Education Facility Registration with fast-path AJAX and facility presets.",
+  "permissions": [
+    "storage",
+    "https://vtop.vit.ac.in/*"
+  ],
+  "browser_action": {
+    "default_popup": "popup.html",
+    "default_title": "VTOP Facility Assistant",
+    "default_icon": {
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "icons": {
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://vtop.vit.ac.in/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    "injected.js"
+  ]
+}

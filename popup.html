@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>VTOP Facility Assistant</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="popup-container">
+    <div class="header">
+      <h2>VTOP Assistant</h2>
+      <span class="badge">v1.0</span>
+    </div>
+
+    <form id="settings-form">
+      <div class="form-group">
+        <label for="username">Registration Number / Login ID</label>
+        <input type="text" id="username" placeholder="e.g. 21BCE0001" autocomplete="off">
+      </div>
+
+      <div class="form-group">
+        <label for="password">Password</label>
+        <input type="password" id="password" placeholder="Enter VTOP Password">
+      </div>
+
+      <div class="form-group">
+        <label for="target-facility">Target Facility</label>
+        <select id="target-facility">
+          <option value="Swimming Men">Swimming Men</option>
+          <option value="Karate Men">Karate Men</option>
+          <option value="A/C Squash Men">A/C Squash Men</option>
+          <option value="Badminton Indoor Men">Badminton Indoor Men</option>
+          <option value="Synthetic Tennis Men">Synthetic Tennis Men</option>
+          <option value="A/C Snooker Men">A/C Snooker Men</option>
+          <option value="Indoor A/C Gymnasium Men">Indoor A/C Gymnasium Men</option>
+          <option value="Fitty A/C Gymnasium Men">Fitty A/C Gymnasium Men</option>
+          <option value="Fitty STAG A/C Gymnasium Men">Fitty STAG A/C Gymnasium Men</option>
+          <option value="Trendset A/C Gymnasium - Men">Trendset A/C Gymnasium - Men</option>
+          <option value="custom">Custom...</option>
+        </select>
+      </div>
+
+      <div class="form-group" id="custom-facility-group" style="display: none;">
+        <label for="custom-facility">Custom Facility Name</label>
+        <input type="text" id="custom-facility" placeholder="Enter facility name">
+      </div>
+
+      <button type="submit" id="save-btn">Save Settings</button>
+      <div id="status-msg"></div>
+    </form>
+
+    <div class="footer">
+      <small><strong>Alt + L</strong>: Login-Only | <strong>Alt + V</strong>: Full Registration</small>
+    </div>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>
