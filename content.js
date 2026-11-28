@@ -24,7 +24,7 @@
     let captchaWatcherInterval = null;
     let observer = null;
 
-    // Direct Firefox dialog overrides using wrappedJSObject
+    // Direct Firefox dialog overrides using wrappedJSObject + page-context script injection
     try {
         if (typeof window.wrappedJSObject !== 'undefined') {
             window.wrappedJSObject.confirm = () => true;
@@ -35,6 +35,24 @@
     } catch (e) {
         console.warn('[VTOP Extension] Dialog override warning:', e);
     }
+
+    function injectPageScript() {
+        try {
+            if (document.getElementById('vtop-extension-injected')) return;
+            const runtime = (typeof browser !== 'undefined' && browser.runtime) ? browser.runtime
+                : (typeof chrome !== 'undefined' && chrome.runtime) ? chrome.runtime : null;
+            if (!runtime || typeof runtime.getURL !== 'function') return;
+
+            const script = document.createElement('script');
+            script.id = 'vtop-extension-injected';
+            script.src = runtime.getURL('injected.js');
+            script.onload = () => script.remove();
+            (document.head || document.documentElement).appendChild(script);
+        } catch (e) {
+            console.warn('[VTOP Extension] Failed to inject page script:', e);
+        }
+    }
+    injectPageScript();
 
     // Storage helper supporting both Firefox Promises and Chrome callbacks
     function loadSettings(callback) {
@@ -111,8 +129,9 @@
     // MAIN ON-DEMAND ACTIVATION (Alt + V for Full, Alt + L for Login-Only)
     // =========================================================================
     function activateAssistant(fullAutomation = true) {
-        console.log(`[VTOP Extension] Hotkey triggered! Full automation: ${fullAutomation}`);
+        console.log(`[VTOP Extension] Assistant activated! Full automation: ${fullAutomation}`);
 
+        sessionStorage.setItem('vtop_assistant_mode', fullAutomation ? 'full' : 'login_only');
         if (!fullAutomation) {
             sessionStorage.setItem('vtop_login_only', 'true');
         } else {
@@ -132,6 +151,7 @@
                 handleLogin(settings.vtopUsername, settings.vtopPassword);
             } else if (path.includes('/content')) {
                 if (!fullAutomation || sessionStorage.getItem('vtop_login_only') === 'true') {
+                    sessionStorage.removeItem('vtop_assistant_mode');
                     showToast('⚡ Logged in (Login-Only). Registration auto-open skipped.', '#4ade80');
                 } else {
                     showToast(`⚡ VTOP Assistant: Activated! Target: ${currentTargetFacility}`);
@@ -142,6 +162,19 @@
             }
         });
     }
+
+    // Auto-resume across VTOP page redirects (/open/page -> /login -> /content)
+    (function autoResumeIfActive() {
+        const mode = sessionStorage.getItem('vtop_assistant_mode');
+        if (!mode) return;
+
+        const path = window.location.pathname;
+        if (path.includes('/login') || path.includes('/content')) {
+            const fullAutomation = mode === 'full';
+            console.log(`[VTOP Extension] Resuming active session (mode=${mode}) on ${path}`);
+            activateAssistant(fullAutomation);
+        }
+    })();
 
     // Listen for Alt + L, Alt + V, and Alt + R hotkeys
     window.addEventListener('keydown', (e) => {
@@ -171,11 +204,11 @@
         const stdForm = document.querySelector('#stdForm');
         if (stdForm) {
             console.log('[VTOP Extension] Submitting Student role form...');
+            showToast('⚡ Selecting Student Login...');
             if (typeof window.wrappedJSObject !== 'undefined' && typeof window.wrappedJSObject.submitForm === 'function') {
                 window.wrappedJSObject.submitForm('stdForm');
             } else {
-                const aTag = stdForm.querySelector("a[onclick*='submitForm'], a, button");
-                if (aTag) aTag.click();
+                stdForm.submit();
             }
             return;
         }
@@ -193,6 +226,15 @@
         if (passInp && password) {
             passInp.value = password;
             passInp.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+
+        function findLoginSubmitButton() {
+            return (
+                document.querySelector("button[onclick*='callBuiltValidation'], button[onclick*='callGoogleValidation'], #vtopLoginForm button[type='submit']") ||
+                Array.from(document.querySelectorAll('#vtopLoginForm button')).find(
+                    btn => (btn.textContent || '').trim().toLowerCase() === 'submit'
+                )
+            );
         }
 
         if (captchaInp) {
@@ -238,27 +280,28 @@
                         clearInterval(captchaWatcherInterval);
                         captchaWatcherInterval = null;
 
-                        console.log(`[INFO] CAPTCHA detected (${captchaValue}). Pressing Enter...`);
+                        console.log(`[INFO] CAPTCHA detected (${captchaValue}). Submitting...`);
                         showToast(`⚡ CAPTCHA (${captchaValue}) detected. Submitting...`, '#4ade80');
 
-                        // Dispatch Enter key events on the CAPTCHA input
-                        const enterOpts = {
-                            key: 'Enter',
-                            code: 'Enter',
-                            keyCode: 13,
-                            which: 13,
-                            bubbles: true,
-                            cancelable: true
-                        };
-                        captchaInp.dispatchEvent(new KeyboardEvent('keydown', enterOpts));
-                        captchaInp.dispatchEvent(new KeyboardEvent('keypress', enterOpts));
-                        captchaInp.dispatchEvent(new KeyboardEvent('keyup', enterOpts));
+                        // Click the actual login submit button (avoid #basic-addon2 eye toggle or refresh button)
+                        const submitBtn = findLoginSubmitButton();
 
-                        // Also click the submit button directly so VTOP's validation triggers reliably
-                        const submitBtn = document.querySelector("#vtopLoginForm button, button[onclick*='callGoogleValidation'], button[onclick*='callBuiltValidation']");
                         if (submitBtn) {
                             if (submitBtn.wrappedJSObject) submitBtn.wrappedJSObject.click();
                             else submitBtn.click();
+                        } else {
+                            // Fallback: dispatch Enter key events on the CAPTCHA input
+                            const enterOpts = {
+                                key: 'Enter',
+                                code: 'Enter',
+                                keyCode: 13,
+                                which: 13,
+                                bubbles: true,
+                                cancelable: true
+                            };
+                            captchaInp.dispatchEvent(new KeyboardEvent('keydown', enterOpts));
+                            captchaInp.dispatchEvent(new KeyboardEvent('keypress', enterOpts));
+                            captchaInp.dispatchEvent(new KeyboardEvent('keyup', enterOpts));
                         }
 
                         // Monitor redirect to /vtop/content (up to 10,000ms)
@@ -275,6 +318,17 @@
                     }
                 }, 100);
             }, 150);
+        } else if (userInp && passInp) {
+            // Google reCAPTCHA mode (no character CAPTCHA input): click Submit to trigger the challenge
+            setTimeout(() => {
+                const submitBtn = findLoginSubmitButton();
+                if (submitBtn) {
+                    console.log('[INFO] No character CAPTCHA found (Google reCAPTCHA mode). Clicking Submit...');
+                    showToast('⚡ Google CAPTCHA detected. Opening challenge...');
+                    if (submitBtn.wrappedJSObject) submitBtn.wrappedJSObject.click();
+                    else submitBtn.click();
+                }
+            }, 150);
         }
     }
 
@@ -283,20 +337,39 @@
     // =========================================================================
     function handleContent() {
         createStatusBadge();
+        let lastNavAttemptAt = 0;
+
+        function findClickableByText(targetText) {
+            const target = targetText.toLowerCase();
+            const candidates = Array.from(document.querySelectorAll('a, button, li > span, li'));
+            return candidates.find(el => {
+                const txt = (el.innerText || el.textContent || '').trim().toLowerCase();
+                if (!txt.includes(target)) return false;
+                const hasMatchingChild = Array.from(el.querySelectorAll('a, button')).some(
+                    child => (child.innerText || child.textContent || '').trim().toLowerCase().includes(target)
+                );
+                return !hasMatchingChild;
+            });
+        }
+
+        function isFacilityPageLoaded() {
+            const bodyText = document.body.innerText || '';
+            return bodyText.includes('Physical Education') ||
+                (bodyText.includes('Facility Registration') && (bodyText.includes('Swimming') || bodyText.includes('Seats')));
+        }
 
         function triggerFacilityNavigation() {
-            const bodyText = document.body.innerText || '';
-            if (bodyText.includes('Physical Education') || (bodyText.includes('Facility Registration') && (bodyText.includes('Swimming') || bodyText.includes('Seats')))) {
+            if (isFacilityPageLoaded()) {
                 return true;
             }
 
-            const allElements = Array.from(document.querySelectorAll('a, li, button, span, div'));
+            if (Date.now() - lastNavAttemptAt < 4500) {
+                return false;
+            }
+            lastNavAttemptAt = Date.now();
 
             // 1. Direct in-DOM onclick/AJAX execution
-            const facEl = allElements.find(el => {
-                const txt = (el.innerText || el.textContent || '').trim().toLowerCase();
-                return txt.includes('facility registration');
-            });
+            const facEl = findClickableByText('facility registration');
 
             if (facEl) {
                 const onclickAttr = facEl.getAttribute('onclick');
@@ -319,10 +392,7 @@
             }
 
             // 2. Expand Services dropdown
-            const srvEl = allElements.find(el => {
-                const txt = (el.innerText || el.textContent || '').trim().toLowerCase();
-                return txt === 'services' || txt.includes('services');
-            });
+            const srvEl = findClickableByText('services');
 
             if (srvEl) {
                 if (srvEl.wrappedJSObject) srvEl.wrappedJSObject.click();
@@ -330,10 +400,7 @@
 
                 updateStatus('Opening Services menu...');
                 setTimeout(() => {
-                    const retryFac = Array.from(document.querySelectorAll('a, li, button, span')).find(el => {
-                        const txt = (el.innerText || el.textContent || '').trim().toLowerCase();
-                        return txt.includes('facility registration');
-                    });
+                    const retryFac = findClickableByText('facility registration');
                     if (retryFac) {
                         if (retryFac.wrappedJSObject) retryFac.wrappedJSObject.click();
                         else retryFac.click();
@@ -345,7 +412,7 @@
         }
 
         function scanTableAndRegister() {
-            const rows = Array.from(document.querySelectorAll('tr'));
+            const rows = Array.from(document.querySelectorAll('tr')).filter(row => !row.querySelector('table'));
             const targetRow = rows.find(row => {
                 const text = row.textContent || '';
                 return text.toLowerCase().includes(currentTargetFacility.toLowerCase());
