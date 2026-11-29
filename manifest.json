@@ -28,5 +28,14 @@
   ],
   "web_accessible_resources": [
     "injected.js"
-  ]
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "vtop-facility-assistant@vtop.local",
+      "strict_min_version": "109.0",
+      "data_collection_permissions": {
+        "required": ["none"]
+      }
+    }
+  }
 }
