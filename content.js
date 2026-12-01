@@ -238,97 +238,89 @@
         }
 
         if (captchaInp) {
-            setTimeout(() => {
-                try {
-                    captchaInp.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            try {
+                captchaInp.scrollIntoView({ behavior: 'smooth', block: 'center' });
 
-                    // 1. Get bounding box coordinates and dispatch pointer/mouse events to center
-                    const rect = captchaInp.getBoundingClientRect();
-                    if (rect && rect.width > 0 && rect.height > 0) {
-                        const centerX = rect.left + rect.width / 2;
-                        const centerY = rect.top + rect.height / 2;
+                // 1. Get bounding box coordinates and dispatch pointer/mouse events to center
+                const rect = captchaInp.getBoundingClientRect();
+                if (rect && rect.width > 0 && rect.height > 0) {
+                    const centerX = rect.left + rect.width / 2;
+                    const centerY = rect.top + rect.height / 2;
 
-                        ['mousemove', 'mousedown', 'mouseup', 'click'].forEach(evtType => {
-                            captchaInp.dispatchEvent(new MouseEvent(evtType, {
-                                view: window,
-                                bubbles: true,
-                                cancelable: true,
-                                clientX: centerX,
-                                clientY: centerY
-                            }));
-                        });
-                        console.log('[INFO] Pointer placed inside the CAPTCHA input box.');
-                    }
-
-                    // 2. Focus the element explicitly
-                    captchaInp.focus();
-                    console.log('[INFO] Waiting for CAPTCHA input...');
-                } catch (e) {
-                    captchaInp.focus();
+                    ['mousemove', 'mousedown', 'mouseup', 'click'].forEach(evtType => {
+                        captchaInp.dispatchEvent(new MouseEvent(evtType, {
+                            view: window,
+                            bubbles: true,
+                            cancelable: true,
+                            clientX: centerX,
+                            clientY: centerY
+                        }));
+                    });
+                    console.log('[INFO] Pointer placed inside the CAPTCHA input box.');
                 }
 
-                // Clear any existing watcher before starting a new 100ms polling loop
-                if (captchaWatcherInterval) {
+                // 2. Focus the element explicitly
+                captchaInp.focus();
+                console.log('[INFO] Waiting for CAPTCHA input...');
+            } catch (e) {
+                captchaInp.focus();
+            }
+
+            // Clear any existing watcher before starting a new 100ms polling loop
+            if (captchaWatcherInterval) {
+                clearInterval(captchaWatcherInterval);
+            }
+
+            // 3. Polling loop every 100ms to check when 6 characters are typed
+            captchaWatcherInterval = setInterval(() => {
+                const captchaValue = (captchaInp.value || '').trim();
+
+                if (captchaValue.length === 6) {
                     clearInterval(captchaWatcherInterval);
-                }
+                    captchaWatcherInterval = null;
 
-                // 3. Polling loop every 100ms to check when 6 characters are typed
-                captchaWatcherInterval = setInterval(() => {
-                    const captchaValue = (captchaInp.value || '').trim();
+                    console.log(`[INFO] CAPTCHA detected (${captchaValue}). Submitting...`);
+                    showToast(`⚡ CAPTCHA (${captchaValue}) detected. Submitting...`, '#4ade80');
 
-                    if (captchaValue.length === 6) {
-                        clearInterval(captchaWatcherInterval);
-                        captchaWatcherInterval = null;
+                    // Click the actual login submit button (avoid #basic-addon2 eye toggle or refresh button)
+                    const submitBtn = findLoginSubmitButton();
 
-                        console.log(`[INFO] CAPTCHA detected (${captchaValue}). Submitting...`);
-                        showToast(`⚡ CAPTCHA (${captchaValue}) detected. Submitting...`, '#4ade80');
-
-                        // Click the actual login submit button (avoid #basic-addon2 eye toggle or refresh button)
-                        const submitBtn = findLoginSubmitButton();
-
-                        if (submitBtn) {
-                            if (submitBtn.wrappedJSObject) submitBtn.wrappedJSObject.click();
-                            else submitBtn.click();
-                        } else {
-                            // Fallback: dispatch Enter key events on the CAPTCHA input
-                            const enterOpts = {
-                                key: 'Enter',
-                                code: 'Enter',
-                                keyCode: 13,
-                                which: 13,
-                                bubbles: true,
-                                cancelable: true
-                            };
-                            captchaInp.dispatchEvent(new KeyboardEvent('keydown', enterOpts));
-                            captchaInp.dispatchEvent(new KeyboardEvent('keypress', enterOpts));
-                            captchaInp.dispatchEvent(new KeyboardEvent('keyup', enterOpts));
-                        }
-
-                        // Monitor redirect to /vtop/content (up to 10,000ms)
-                        const loginStart = Date.now();
-                        const redirectWatcher = setInterval(() => {
-                            if (window.location.pathname.includes('/vtop/content')) {
-                                clearInterval(redirectWatcher);
-                                console.log('[INFO] Redirected to /vtop/content.');
-                            } else if (Date.now() - loginStart > 10000) {
-                                clearInterval(redirectWatcher);
-                                console.warn('[WARN] Timed out waiting for /vtop/content redirect.');
-                            }
-                        }, 100);
+                    if (submitBtn) {
+                        if (submitBtn.wrappedJSObject) submitBtn.wrappedJSObject.click();
+                        else submitBtn.click();
+                    } else {
+                        // Fallback: dispatch Enter key events on the CAPTCHA input
+                        const enterOpts = {
+                            key: 'Enter',
+                            code: 'Enter',
+                            keyCode: 13,
+                            which: 13,
+                            bubbles: true,
+                            cancelable: true
+                        };
+                        captchaInp.dispatchEvent(new KeyboardEvent('keydown', enterOpts));
+                        captchaInp.dispatchEvent(new KeyboardEvent('keypress', enterOpts));
+                        captchaInp.dispatchEvent(new KeyboardEvent('keyup', enterOpts));
                     }
-                }, 100);
-            }, 150);
-        } else if (userInp && passInp) {
-            // Google reCAPTCHA mode (no character CAPTCHA input): click Submit to trigger the challenge
-            setTimeout(() => {
-                const submitBtn = findLoginSubmitButton();
-                if (submitBtn) {
-                    console.log('[INFO] No character CAPTCHA found (Google reCAPTCHA mode). Clicking Submit...');
-                    showToast('⚡ Google CAPTCHA detected. Opening challenge...');
-                    if (submitBtn.wrappedJSObject) submitBtn.wrappedJSObject.click();
-                    else submitBtn.click();
+
+                    // Monitor redirect to /vtop/content indefinitely (no timeout during peak lag)
+                    const redirectWatcher = setInterval(() => {
+                        if (window.location.pathname.includes('/vtop/content')) {
+                            clearInterval(redirectWatcher);
+                            console.log('[INFO] Redirected to /vtop/content.');
+                        }
+                    }, 100);
                 }
-            }, 150);
+            }, 100);
+        } else if (userInp && passInp) {
+            // Google reCAPTCHA mode (no character CAPTCHA input): click Submit immediately to trigger the challenge
+            const submitBtn = findLoginSubmitButton();
+            if (submitBtn) {
+                console.log('[INFO] No character CAPTCHA found (Google reCAPTCHA mode). Clicking Submit...');
+                showToast('⚡ Google CAPTCHA detected. Opening challenge...');
+                if (submitBtn.wrappedJSObject) submitBtn.wrappedJSObject.click();
+                else submitBtn.click();
+            }
         }
     }
 
@@ -338,6 +330,7 @@
     function handleContent() {
         createStatusBadge();
         let lastNavAttemptAt = 0;
+        const NAV_RETRY_MS = 2500;
 
         function findClickableByText(targetText) {
             const target = targetText.toLowerCase();
@@ -363,21 +356,21 @@
                 return true;
             }
 
-            if (Date.now() - lastNavAttemptAt < 4500) {
+            if (Date.now() - lastNavAttemptAt < NAV_RETRY_MS) {
                 return false;
             }
-            lastNavAttemptAt = Date.now();
 
             // 1. Direct in-DOM onclick/AJAX execution
             const facEl = findClickableByText('facility registration');
 
             if (facEl) {
+                lastNavAttemptAt = Date.now();
                 const onclickAttr = facEl.getAttribute('onclick');
                 if (onclickAttr && typeof window.wrappedJSObject !== 'undefined') {
                     try {
                         const cleanCode = onclickAttr.replace(/^javascript:/i, '');
                         window.wrappedJSObject.eval(cleanCode);
-                        updateStatus(`Direct AJAX invoked. Monitoring for ${currentTargetFacility}...`);
+                        updateStatus(`Direct AJAX invoked. Waiting for ${currentTargetFacility}...`);
                         return true;
                     } catch (e) {
                         console.warn('[VTOP Extension] Direct eval failed:', e);
@@ -387,7 +380,7 @@
                 if (facEl.wrappedJSObject) facEl.wrappedJSObject.click();
                 else facEl.click();
 
-                updateStatus(`Clicked Facility Registration. Monitoring for ${currentTargetFacility}...`);
+                updateStatus(`Clicked Facility Registration. Waiting for ${currentTargetFacility}...`);
                 return true;
             }
 
@@ -395,6 +388,7 @@
             const srvEl = findClickableByText('services');
 
             if (srvEl) {
+                lastNavAttemptAt = Date.now();
                 if (srvEl.wrappedJSObject) srvEl.wrappedJSObject.click();
                 else srvEl.click();
 
@@ -405,7 +399,7 @@
                         if (retryFac.wrappedJSObject) retryFac.wrappedJSObject.click();
                         else retryFac.click();
                     }
-                }, 300);
+                }, 150);
             }
 
             return false;
@@ -435,26 +429,36 @@
             return false;
         }
 
-        // Trigger navigation immediately
-        triggerFacilityNavigation();
-        setTimeout(scanTableAndRegister, 600);
+        function tick() {
+            if (!isFacilityPageLoaded()) {
+                triggerFacilityNavigation();
+            }
+            if (scanTableAndRegister()) {
+                if (pollInterval) {
+                    clearInterval(pollInterval);
+                    pollInterval = null;
+                }
+                if (observer) {
+                    observer.disconnect();
+                }
+                return true;
+            }
+            return false;
+        }
 
-        // Clear existing polling if any
+        // Clear existing polling/observer if any
         if (pollInterval) clearInterval(pollInterval);
         if (observer) observer.disconnect();
 
-        pollInterval = setInterval(() => {
-            triggerFacilityNavigation();
-            if (scanTableAndRegister()) {
-                clearInterval(pollInterval);
-            }
-        }, 1500);
+        // Run immediately with zero artificial delay
+        if (tick()) return;
 
+        // Fallback poll every 500ms (never times out)
+        pollInterval = setInterval(tick, 500);
+
+        // Instant reaction to DOM updates (navbar/menu or facility table appearing)
         observer = new MutationObserver(() => {
-            if (scanTableAndRegister()) {
-                clearInterval(pollInterval);
-                observer.disconnect();
-            }
+            tick();
         });
 
         observer.observe(document.body, { childList: true, subtree: true });
