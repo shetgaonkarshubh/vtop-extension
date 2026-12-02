@@ -176,7 +176,7 @@
         }
     })();
 
-    // Listen for Alt + L, Alt + V, and Alt + R hotkeys
+    // Listen for Alt + L, Alt + V, Alt + F, and Alt + R hotkeys
     window.addEventListener('keydown', (e) => {
         if (e.altKey && (e.key === 'l' || e.key === 'L' || e.code === 'KeyL')) {
             e.preventDefault();
@@ -184,6 +184,9 @@
         } else if (e.altKey && (e.key === 'v' || e.key === 'V' || e.code === 'KeyV')) {
             e.preventDefault();
             activateAssistant(true);  // true = full automation
+        } else if (e.altKey && (e.key === 'f' || e.key === 'F' || e.code === 'KeyF')) {
+            e.preventDefault();
+            submitAndSearchFacility(); // submit current login inputs & auto-search facility
         } else if (e.altKey && (e.key === 'r' || e.key === 'R' || e.code === 'KeyR')) {
             e.preventDefault();
             if (window.location.pathname.includes('/content')) {
@@ -194,7 +197,66 @@
 
     window.addEventListener('vtop-extension-alt-l', () => activateAssistant(false));
     window.addEventListener('vtop-extension-alt-v', () => activateAssistant(true));
+    window.addEventListener('vtop-extension-alt-f', () => submitAndSearchFacility());
     window.addEventListener('vtop-extension-alt-r', () => activateAssistant(true));
+
+    function findLoginSubmitButton() {
+        return (
+            document.querySelector("button[onclick*='callBuiltValidation'], button[onclick*='callGoogleValidation'], #vtopLoginForm button[type='submit']") ||
+            Array.from(document.querySelectorAll('#vtopLoginForm button')).find(
+                btn => (btn.textContent || '').trim().toLowerCase() === 'submit'
+            )
+        );
+    }
+
+    function submitLoginForm(captchaInp) {
+        const submitBtn = findLoginSubmitButton();
+
+        if (submitBtn) {
+            if (submitBtn.wrappedJSObject) submitBtn.wrappedJSObject.click();
+            else submitBtn.click();
+        } else if (captchaInp) {
+            const enterOpts = {
+                key: 'Enter',
+                code: 'Enter',
+                keyCode: 13,
+                which: 13,
+                bubbles: true,
+                cancelable: true
+            };
+            captchaInp.dispatchEvent(new KeyboardEvent('keydown', enterOpts));
+            captchaInp.dispatchEvent(new KeyboardEvent('keypress', enterOpts));
+            captchaInp.dispatchEvent(new KeyboardEvent('keyup', enterOpts));
+        }
+
+        // Monitor redirect to /vtop/content indefinitely (no timeout during peak lag)
+        const redirectWatcher = setInterval(() => {
+            if (window.location.pathname.includes('/vtop/content')) {
+                clearInterval(redirectWatcher);
+                console.log('[INFO] Redirected to /vtop/content.');
+            }
+        }, 100);
+    }
+
+    // Submit manually-entered login details and continue to facility search on /vtop/content
+    function submitAndSearchFacility() {
+        const path = window.location.pathname;
+        sessionStorage.setItem('vtop_assistant_mode', 'full');
+        sessionStorage.removeItem('vtop_login_only');
+
+        if (captchaWatcherInterval) {
+            clearInterval(captchaWatcherInterval);
+            captchaWatcherInterval = null;
+        }
+
+        if (path.includes('/login')) {
+            const captchaInp = document.querySelector("#captchaStr, input[name='captchaStr'], input[name='captchaCheck'], input[name*='captcha' i]");
+            showToast('⚡ Submitting login & forwarding to facility search...', '#4ade80');
+            submitLoginForm(captchaInp);
+        } else {
+            activateAssistant(true);
+        }
+    }
 
     // =========================================================================
     // 1. LOGIN HANDLER (With Bounding-Box Pointer Placement & 6-Char Auto-Enter)
@@ -226,15 +288,6 @@
         if (passInp && password) {
             passInp.value = password;
             passInp.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-
-        function findLoginSubmitButton() {
-            return (
-                document.querySelector("button[onclick*='callBuiltValidation'], button[onclick*='callGoogleValidation'], #vtopLoginForm button[type='submit']") ||
-                Array.from(document.querySelectorAll('#vtopLoginForm button')).find(
-                    btn => (btn.textContent || '').trim().toLowerCase() === 'submit'
-                )
-            );
         }
 
         if (captchaInp) {
@@ -281,35 +334,7 @@
 
                     console.log(`[INFO] CAPTCHA detected (${captchaValue}). Submitting...`);
                     showToast(`⚡ CAPTCHA (${captchaValue}) detected. Submitting...`, '#4ade80');
-
-                    // Click the actual login submit button (avoid #basic-addon2 eye toggle or refresh button)
-                    const submitBtn = findLoginSubmitButton();
-
-                    if (submitBtn) {
-                        if (submitBtn.wrappedJSObject) submitBtn.wrappedJSObject.click();
-                        else submitBtn.click();
-                    } else {
-                        // Fallback: dispatch Enter key events on the CAPTCHA input
-                        const enterOpts = {
-                            key: 'Enter',
-                            code: 'Enter',
-                            keyCode: 13,
-                            which: 13,
-                            bubbles: true,
-                            cancelable: true
-                        };
-                        captchaInp.dispatchEvent(new KeyboardEvent('keydown', enterOpts));
-                        captchaInp.dispatchEvent(new KeyboardEvent('keypress', enterOpts));
-                        captchaInp.dispatchEvent(new KeyboardEvent('keyup', enterOpts));
-                    }
-
-                    // Monitor redirect to /vtop/content indefinitely (no timeout during peak lag)
-                    const redirectWatcher = setInterval(() => {
-                        if (window.location.pathname.includes('/vtop/content')) {
-                            clearInterval(redirectWatcher);
-                            console.log('[INFO] Redirected to /vtop/content.');
-                        }
-                    }, 100);
+                    submitLoginForm(captchaInp);
                 }
             }, 100);
         } else if (userInp && passInp) {

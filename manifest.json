@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "VTOP Facility Assistant",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Assistant for VTOP Physical Education Facility Registration with fast-path AJAX and facility presets.",
   "permissions": [
     "storage",

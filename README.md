@@ -34,7 +34,8 @@ A standalone Mozilla Firefox WebExtension for automating VTOP Physical Education
 4. Click **Save Settings**.
 5. Navigate to `https://vtop.vit.ac.in/vtop/open/page` (or `/vtop/login`):
    - Press **Alt + V** for full automation (or **Alt + L** for login-only).
-   - It automatically selects **Student**, pre-fills your credentials, and submits on 6-character CAPTCHA (or opens Google reCAPTCHA).
+   - Or, if you entered your login details manually on `/vtop/login`, press **Alt + F** to click Submit and automatically continue to facility search on `/vtop/content`.
+   - In **Alt + V** mode, it automatically selects **Student**, pre-fills your credentials, and submits on 6-character CAPTCHA (or opens Google reCAPTCHA).
 6. Once on `/vtop/content` (in **Alt + V** mode):
    - It automatically triggers **Facility Registration**, displays the on-page floating control badge, and monitors for your chosen facility.
    - Pressing **Alt + V** or **Alt + R** again forces an instant reload and re-scan.
